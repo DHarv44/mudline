@@ -39,6 +39,28 @@ export function findCrossings(l: Line): Crossing[] {
   });
 }
 
+/**
+ * The widest the track can be made before two separate stretches would touch or it would run off the world.
+ * Crossovers do not count: they become bridges.
+ */
+export function roomFor(l: Line, w: number, h: number): number {
+  const { n, sx, sy, tx, ty } = l;
+  let sep = Infinity;
+  for (let i = 0; i < n; i += 2) {
+    for (let j = i + 40; j < n; j += 2) {
+      if (n - j + i < 40) break;
+      const d = (sx[i] - sx[j]) ** 2 + (sy[i] - sy[j]) ** 2;
+      if (d >= sep) continue;
+      // Stretches meeting at an angle are a crossover, not neighbours.
+      if (Math.abs(tx[i] * ty[j] - ty[i] * tx[j]) > 0.5) continue;
+      sep = d;
+    }
+  }
+  let edge = Infinity;
+  for (let i = 0; i < n; i++) edge = Math.min(edge, sx[i], sy[i], w - sx[i], h - sy[i]);
+  return Math.min((Math.sqrt(sep) - 8) / 2, edge - 9);
+}
+
 function hashOf(s: string): number {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);

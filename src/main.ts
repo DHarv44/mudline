@@ -131,7 +131,7 @@ async function boot(): Promise<void> {
         if (t.sampleSurf[i] === 3 && prev !== 3) jumps++;
         if (t.sampleSurf[i] === 4 && prev !== 4) whoops++;
       }
-      return { id, klass, bridges: t.spans.length, jumps, whoops };
+      return { id, klass, bridges: t.spans.length, jumps, whoops, width: +(t.half * 2).toFixed(1), drawn: t.def.half * 2 };
     },
     /** Runs one round of a series with computer drivers only and reports the finishing times. */
     /** `player` seats a stand-in for a human in slot 0: a computer driver with none of the rivals' advantages. */

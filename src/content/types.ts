@@ -82,6 +82,8 @@ export interface CourseProfile {
   whoops: number;
   /** Shortest straight worth building on, in pixels. */
   minRun: number;
+  /** How much wider than drawn the class likes its track; given only where the layout has the room. */
+  width: number;
 }
 
 /** A racing class. Vehicles only ever race others of their own class. */

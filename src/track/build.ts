@@ -1,5 +1,5 @@
 import { CourseProfile, TrackDef, DIRT, MUD, WATER, JUMP, WHOOPS, SAND, FeatureType } from '../content/types';
-import { findCrossings, layCourse } from './course';
+import { findCrossings, layCourse, roomFor } from './course';
 
 export interface Track {
   def: TrackDef;
@@ -109,7 +109,12 @@ export function buildTrack(def: TrackDef, opts: BuildOpts = {}): Track {
     ty[i] = (sy[b] - sy[a]) / l;
   }
 
-  const half = def.half;
+  // A class can ask for a wider track; it gets as much of that as the layout has room for.
+  let half = def.half;
+  if (opts.course) {
+    const room = roomFor({ n, half, sx, sy, tx, ty }, w, h);
+    half = Math.max(def.half, Math.min(def.half * opts.course.width, room));
+  }
   const line = { n, half, sx, sy, tx, ty };
   const level = new Uint8Array(n);
   const blocked = new Uint8Array(n);
