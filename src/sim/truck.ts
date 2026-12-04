@@ -3,6 +3,7 @@ import { localNearest, nearAt, Nearest, sdAt, surfAt } from '../track/build';
 
 const NEAR: Nearest = { j: 0, d: 0, nx: 0, ny: 0 };
 import type { Race } from './race';
+import { absorb, loadGrip, springsOf, stepSprings } from './suspension';
 
 export interface Controls { steer: number; gas: number; brake: number; nitro: boolean }
 
@@ -44,6 +45,9 @@ export interface Truck {
   slip: number;
   /** 1 while up on a bridge deck. */
   level: number;
+  /** The body on its springs: height off the ride height in metres (negative is squashed) and its speed. */
+  sx: number;
+  sv: number;
   /** Top-speed factor the race applies to keep computer drivers in touch; 1 for players. */
   pace: number;
   /** Smoothed steering input, for drawing turned wheels and leaning riders. */
@@ -87,6 +91,26 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
   } else if (surf === JUMP) {
     t.lastPow = tr.samplePow[tr.local ? NEAR.j : nearAt(tr, t.x, t.y)];
   }
+  // Real suspension: the load on the tyres changes the grip, and whoops are ridden, not hopped.
+  const k = race.sprung ? springsOf(st) : null;
+  let whoopDrag = 0;
+  let rest = 0;
+  if (k) {
+    if (!grounded) {
+      rest = k.travel * 0.5;
+    } else {
+      grip *= loadGrip(t, k);
+      if (surf === WHOOPS) {
+        const soak = absorb(k);
+        const sp0 = Math.hypot(t.vx, t.vy);
+        // The faster you go the more you skim the tops, and the better the suspension the less each one costs.
+        whoopDrag = (0.42 * (1 - soak) + 0.03) * Math.max(0.45, Math.min(1, 1.25 - sp0 / 160));
+        grip *= 0.6 + 0.4 * soak;
+        t.whoop += sp0 * dt * 0.628;
+        rest = 0.1 * (1 - 0.6 * soak) * Math.sin(t.whoop) * Math.min(1, sp0 / 40);
+      }
+    }
+  }
   if (c.nitro && !t.nitroHeld && t.nitro > 0 && t.nitroT <= 0 && grounded) {
     t.nitro--;
     t.nitroT = st.boostTime;
@@ -116,6 +140,7 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
       if (vf < -42) vf = -42;
     }
     if (c.gas <= 0 && c.brake <= 0) vf *= Math.exp(-0.8 * dt);
+    if (whoopDrag) vf *= Math.exp(-whoopDrag * dt);
     t.slip = Math.abs(vl);
     vl *= Math.exp(-grip * dt);
     t.vx = fx * vf - fy * vl;
@@ -133,7 +158,7 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
       t.vz = Math.min(110, sp * 0.5 * st.jump * t.lastPow);
       t.z = 0.01;
       t.bigAir = true;
-    } else if (surf === WHOOPS && sp > 40) {
+    } else if (!k && surf === WHOOPS && sp > 40) {
       t.whoop -= sp * dt;
       if (t.whoop <= 0) {
         t.whoop = 10;
@@ -149,12 +174,24 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
     t.vz -= GRAVITY * dt;
     t.z += t.vz * dt;
     if (t.z <= 0) {
+      const impact = -t.vz * 0.045;
       t.z = 0;
       t.vz = 0;
+      if (t.bigAir && k) {
+        // The springs take the landing. Only what they cannot take, when the body hits the stops, costs speed.
+        t.sv -= impact;
+        const most = k.omega * k.travel * (1 + k.zeta);
+        const keep = impact > most ? 1 - Math.min(0.3, (impact - most) * 0.09) : 0.99;
+        t.vx *= keep;
+        t.vy *= keep;
+        race.events.push({ type: impact > most ? 'bump' : 'land', slot: t.slot });
+      }
       if (t.bigAir) {
-        t.vx *= st.land;
-        t.vy *= st.land;
-        race.events.push({ type: 'land', slot: t.slot });
+        if (!k) {
+          t.vx *= st.land;
+          t.vy *= st.land;
+          race.events.push({ type: 'land', slot: t.slot });
+        }
         for (let i = 0; i < 8; i++) {
           const a = race.rand() * Math.PI * 2;
           race.parts.emit(t.x, t.y, Math.cos(a) * 30, Math.sin(a) * 30, 0.4, '#e8c898', 1.5);
@@ -164,6 +201,7 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
     }
   }
 
+  if (k) stepSprings(t, k, rest, dt);
   collideWall(t, race, dt);
   effects(t, race, surf, sp, dt, grounded);
 }

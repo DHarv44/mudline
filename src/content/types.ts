@@ -162,6 +162,8 @@ export interface ModeDef {
   style: 'retro' | 'modern';
   /** Which upgrade screen the mode uses between rounds. */
   shop: 'shop' | 'garage';
+  /** 'sprung' rides vehicles on real springs; left out, landings and whoops cost a fixed share of speed. */
+  physics?: 'sprung';
 }
 
 /** How hard the computer drivers race in a series. */

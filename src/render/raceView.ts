@@ -172,7 +172,8 @@ export class RaceView {
       const m = this.motion.get(t.slot)!;
       model.root.position.set(t.x, t.z * 1.5, t.y);
       model.root.rotation.y = -t.h;
-      model.pose(t.steer, m.spin, m.heave, m.pitch, m.roll, m.mud);
+      // Where the race runs real springs, the body shows exactly what the physics is doing.
+      model.pose(t.steer, m.spin, this.race.sprung ? t.sx + m.heave * 0.25 : m.heave, m.pitch, m.roll, m.mud);
       out.push(model);
     }
     return out;

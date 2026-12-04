@@ -31,6 +31,8 @@ export class Race {
   catchUp = 0;
   /** How readily computer drivers use nitro. */
   aiNitro = 0.35;
+  /** True where vehicles ride on real springs; false keeps the arcade's fixed landing and whoop losses. */
+  sprung = false;
   private finishedCount = 0;
   private endT = 0;
   private spawnT = 4;
@@ -54,7 +56,7 @@ export class Race {
         idx: i, lap: 0, cp: 0, passed: 0, score: 0, pos: g,
         finished: false, finishTime: 0, place: -1,
         nitro: e.nitro, nitroT: 0, nitroHeld: false, cash: 0,
-        lastSurf: 0, lastPow: 1, level: 0, steer: 0, pace: 1, whoop: 0, bigAir: false, slip: 0,
+        lastSurf: 0, lastPow: 1, level: 0, steer: 0, pace: 1, sx: 0, sv: 0, whoop: 0, bigAir: false, slip: 0,
         ai: { lane: lat, laneT: 1 + this.rand() * 2, stuck: 0, rev: 0 },
       });
     });

@@ -7,7 +7,7 @@ import { VEHICLES } from './vehicles';
 export const corePack: Pack = {
   modes: [
     { id: 'classic', name: 'CLASSIC', style: 'retro', shop: 'shop' },
-    { id: 'unlimited', name: 'UNLIMITED', style: 'modern', shop: 'garage' },
+    { id: 'unlimited', name: 'UNLIMITED', style: 'modern', shop: 'garage', physics: 'sprung' },
   ],
   series: [
     {

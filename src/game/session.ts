@@ -65,6 +65,7 @@ export class Session {
   tune(race: Race): Race {
     race.catchUp = this.rivals.catchUp;
     race.aiNitro = this.rivals.nitro;
+    race.sprung = modeById(this.series.mode).physics === 'sprung';
     return race;
   }
 

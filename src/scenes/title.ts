@@ -31,7 +31,7 @@ export function titleScene(g: Game): Scene {
     ses.setup([null, null, null, null], 'quick', series.id, { klass: classes[n % Math.max(1, classes.length)] });
     ses.round = n++ % ses.order.length;
     const built = g.tracks.get(ses.trackId, ses.style, ses.klass);
-    race = new Race(built.track, ses.entries(), 2, Date.now() & 0xffff);
+    race = ses.tune(new Race(built.track, ses.entries(), 2, Date.now() & 0xffff));
     race.count = 0.5;
     view?.dispose(g.screen);
     view = new RaceView(race, built, ses.style, ses.catalog);
