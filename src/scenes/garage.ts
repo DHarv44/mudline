@@ -189,7 +189,10 @@ export function garageScene(g: Game): Scene {
       const stage = src ? Stage3D.get() : null;
       if (src && stage) {
         // A real model turns slowly on the lift, wearing its parts.
-        model ??= new VehicleModel(src, 1);
+        if (!model) {
+          model = new VehicleModel(src, 1);
+          model.fitLength(5.2);
+        }
         model.apply(paints.map((p) => PAINTS[p % PAINTS.length].rgb), modelFit(ses.catalog, preview));
         model.pose(Math.sin(time * 0.6) * 0.5, time * 0.8, 0, 0, 0, 0);
         const w = Math.round(250 * s.scale);

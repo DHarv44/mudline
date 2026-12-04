@@ -17,10 +17,9 @@ export function modelFile(file: string): THREE.Group | null {
 }
 
 const PAINT_ZONES = ['paint_body', 'paint_accent', 'paint_frame', 'paint_wheel'];
-const HUBS = ['hub_fl', 'hub_fr', 'hub_rl', 'hub_rr'];
 const TIRES = ['tire_0', 'tire_1', 'tire_2'];
 
-interface Wheel { hub: THREE.Group; spin: THREE.Group; tires: THREE.Object3D[]; shock: THREE.Object3D; base: THREE.Vector3; front: boolean }
+interface Wheel { hub: THREE.Group; spin: THREE.Group; tires: THREE.Object3D[]; shock: THREE.Object3D | null; base: THREE.Vector3; front: boolean }
 
 /**
  * One vehicle put together from a Blender model's named parts: a sprung body carrying its bolt-ons,
@@ -29,6 +28,9 @@ interface Wheel { hub: THREE.Group; spin: THREE.Group; tires: THREE.Object3D[]; 
  */
 export class VehicleModel {
   root = new THREE.Group();
+  /** Everything hangs off this, so a two-wheeler can lean over as one piece. */
+  private tilt = new THREE.Group();
+  private twoWheel = false;
   private body: THREE.Object3D;
   private bodyBase: number;
   private axles: THREE.Object3D[] = [];
@@ -54,14 +56,20 @@ export class VehicleModel {
     };
     this.body = part('body_root');
     this.bodyBase = this.body.position.y;
-    this.root.add(this.body);
+    this.root.add(this.tilt);
+    this.tilt.add(this.body);
     for (const name of ['axle_f', 'axle_r']) {
+      if (!src.getObjectByName(name)) continue;
       const a = part(name);
       this.axles.push(a);
-      this.root.add(a);
+      this.tilt.add(a);
     }
-    for (const name of HUBS) {
-      const at = src.getObjectByName(name)!.position;
+    // Four hubs for anything with axles, two (front and rear) for a bike.
+    const hubs = src.children.filter((c) => c.name.startsWith('hub_'));
+    this.twoWheel = hubs.length === 2;
+    const hasShock = !!src.getObjectByName('shock');
+    for (const node of hubs) {
+      const at = node.position;
       this.radius = at.y;
       const hub = new THREE.Group();
       const spin = new THREE.Group();
@@ -76,11 +84,21 @@ export class VehicleModel {
       const rim = part('rim');
       rim.position.set(0, 0, 0);
       spin.add(rim);
-      const shock = part('shock');
-      this.root.add(hub, shock);
+      const shock = hasShock ? part('shock') : null;
+      this.tilt.add(hub);
+      if (shock) this.tilt.add(shock);
       this.wheels.push({ hub, spin, tires, shock, base: at.clone(), front: at.x > 0 });
     }
     this.root.scale.setScalar(scale);
+  }
+
+  /** Scales the whole vehicle so it is `length` long, for showing a small bike as large as a truck. */
+  fitLength(length: number): void {
+    this.root.scale.setScalar(1);
+    this.root.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(this.root);
+    // A bike with its rider is taller than it is long for this purpose, so height counts too.
+    this.root.scale.setScalar(length / Math.max(0.1, b.max.x - b.min.x, (b.max.y - b.min.y) * 1.75));
   }
 
   /** Each instance owns its materials, so paint and mud differ from truck to truck. */
@@ -132,15 +150,18 @@ export class VehicleModel {
   pose(steer: number, spin: number, heave: number, pitch: number, roll: number, mud: number): void {
     this.body.position.y = this.bodyY + heave;
     this.body.rotation.z = pitch;
-    this.body.rotation.x = roll;
+    // A bike leans over whole, wheels and all, and much further than a truck's body rolls.
+    this.body.rotation.x = this.twoWheel ? 0 : roll;
+    this.tilt.rotation.x = this.twoWheel ? Math.max(-0.6, Math.min(0.6, roll * 3.4 + steer * 0.12)) : 0;
     this.mud.value = mud;
     for (const w of this.wheels) {
       w.hub.rotation.y = w.front ? -steer * 0.45 : 0;
       w.spin.rotation.z = -spin;
       // Each shock runs from the axle up to the frame, so it visibly stretches and squashes.
-      const top = this.body.position.y + 0.78 + pitch * w.base.x + roll * w.base.z;
-      w.shock.position.set(w.base.x - 0.22, this.wheelY, w.base.z * 0.55);
-      w.shock.scale.y = Math.max(0.15, top - this.wheelY);
+      if (!w.shock) continue;
+      const top = this.body.position.y + this.radius * 1.5 + pitch * w.base.x + roll * w.base.z;
+      w.shock.position.set(w.base.x - this.radius * 0.42, this.wheelY, w.base.z * 0.55);
+      w.shock.scale.set(this.radius * 1.9, Math.max(0.1, top - this.wheelY), this.radius * 1.9);
     }
   }
 }

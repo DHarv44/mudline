@@ -396,5 +396,6 @@ def build(name, shot):
         preview(name)
 
 
-for i, truck in enumerate(TRUCKS):
-    build(truck, i == len(TRUCKS) - 1)
+if __name__ == '__main__':
+    for i, truck in enumerate(TRUCKS):
+        build(truck, i == len(TRUCKS) - 1)

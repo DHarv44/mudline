@@ -32,7 +32,7 @@ const BASE: VehicleDef[] = [
     },
   },
   {
-    id: 'dunebug', name: 'DUNE BUGGY', klass: 'buggy', radius: 4.4,
+    id: 'dunebug', name: 'DUNE BUGGY', klass: 'buggy', radius: 4.4, model: { file: 'buggy.glb', scale: 3.8 },
     stats: { top: 104, accel: 86, grip: 4.9, turn: 3.4, mud: 0.5, land: 0.86, whoop: 0.97, jump: 1.15, air: 1.4, mass: 0.9, boost: 1.5, boostTime: 1.1 },
     layers: [
       wheels(2.8, 6.6, 2.9, 5.2, 'tyre'),
@@ -63,7 +63,7 @@ export const VEHICLES: VehicleDef[] = [
   ...BASE,
   // A stripped rail: the buggy with the weight taken out, quicker and livelier but harsher over the rough.
   {
-    ...BASE[1], id: 'sandrail', name: 'SAND RAIL',
+    ...BASE[1], id: 'sandrail', name: 'SAND RAIL', model: { file: 'buggy.glb', scale: 3.6 },
     stats: { ...BASE[1].stats, top: 100, accel: 96, grip: 4.5, turn: 3.7, land: 0.82, mass: 0.75, air: 1.7, jump: 1.2 },
     side: { ...BASE[1].side, wheelR: 8 },
   },
