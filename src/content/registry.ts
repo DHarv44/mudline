@@ -66,15 +66,30 @@ export function buildFor(klass: string): { course?: CourseProfile; key?: string;
   return klass && classes.has(klass) ? { course: classById(klass).course, key: klass, bridges: true } : {};
 }
 
-const CAPPED: (keyof Stats)[] = ['mud', 'land', 'whoop'];
+const CAPPED: (keyof Stats)[] = ['mud', 'land', 'whoop', 'wade'];
+
+/** What the fitted parts do to a 3D model: which bolt-ons show, total lift, tyre pattern and size, suspension build. */
+export function modelFit(cat: Catalog, up: Upgrades): { show: Set<string>; lift: number; tire: number; wheel: number; travel: number } {
+  const fit = { show: new Set<string>(), lift: 0, tire: 0, wheel: 1, travel: 0 };
+  for (const c of cat.categories) {
+    const lvl = Math.min(up[c.id] ?? 0, c.tiers.length - 1);
+    const t = c.tiers[lvl];
+    for (const s of t.show ?? []) fit.show.add(s);
+    fit.lift += t.lift ?? 0;
+    if (t.tire !== undefined) fit.tire = t.tire;
+    if (t.wheel !== undefined) fit.wheel = t.wheel;
+    if (c.visual === 'ride') fit.travel = lvl / Math.max(1, c.tiers.length - 1);
+  }
+  return fit;
+}
 
 /** A vehicle's stats with its parts fitted. `skill` scales top speed for computer drivers. */
 export function statsFor(v: VehicleDef, cat: Catalog, up: Upgrades, skill = 1): Stats {
-  const out = { ...v.stats };
+  const out = { wade: 0.72, ...v.stats };
   for (const key of Object.keys(out) as (keyof Stats)[]) {
     let gain = 0;
     for (const c of cat.categories) gain += c.tiers[Math.min(up[c.id] ?? 0, c.tiers.length - 1)].mods[key] ?? 0;
-    out[key] = v.stats[key] * (1 + gain);
+    out[key] = (out[key] ?? 0) * (1 + gain);
     if (CAPPED.includes(key)) out[key] = Math.min(0.995, out[key]);
   }
   out.top *= skill;

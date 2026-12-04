@@ -6,6 +6,8 @@ import type { Entry, Race } from '../sim/race';
 /** Device value for a human who is playing from another machine. */
 export const REMOTE = 99;
 const SAVE_KEY = 'mudline.season';
+/** White accents, black frame, white wheels. */
+export const DEFAULT_ZONES = [8, 9, 8];
 
 export interface Driver {
   slot: number;
@@ -15,6 +17,8 @@ export interface Driver {
   vehicle: string;
   /** Index into the paint list. */
   color: number;
+  /** Paints for the other zones of a 3D vehicle: accent, frame, wheels. */
+  zones: number[];
   money: number;
   points: number;
   up: Upgrades;
@@ -97,6 +101,7 @@ export class Session {
         name: device === null ? CPU_NAMES[slot] : `P${++human}`,
         vehicle: pick && allowed.includes(pick) ? pick : allowed[slot % allowed.length],
         color: own ? p : -1,
+        zones: [...DEFAULT_ZONES],
         money: this.series.startMoney, points: 0,
         up: { ...up },
         nitro: mode === 'quick' ? 5 : this.series.startNitro,
@@ -131,6 +136,7 @@ export class Session {
       const skill = d.device !== null ? 1 : Math.min(r.max, r.skill + d.slot * 0.015 + this.round * r.perRound);
       return {
         slot: d.slot, human: d.device !== null, name: d.name, vehicle: v.id, color: d.color, radius: v.radius,
+        look: { paints: [d.color, ...(d.zones ?? DEFAULT_ZONES)], up: { ...d.up } },
         stats: statsFor(v, this.catalog, d.up, skill), nitro: d.nitro,
       };
     });
@@ -217,6 +223,7 @@ export class Session {
       if (o.drivers.some((d: Driver) => !allowed.includes(d.vehicle)) || o.round >= calendar(series, o.klass).length) return false;
       this.series = series;
       this.drivers = o.drivers;
+      for (const d of this.drivers) d.zones ??= [...DEFAULT_ZONES];
       this.mode = 'champ';
       this.round = o.round;
       this.klass = o.klass ?? '';

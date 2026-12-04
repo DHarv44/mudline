@@ -3,7 +3,7 @@ import { wheels } from '../core/vehicles';
 
 const BASE: VehicleDef[] = [
   {
-    id: 'trophy', name: 'TROPHY TRUCK', klass: 'truck', radius: 5.2,
+    id: 'trophy', name: 'TROPHY TRUCK', klass: 'truck', radius: 5.2, model: { file: 'trophy.glb', scale: 3.1 },
     stats: { top: 112, accel: 74, grip: 4.6, turn: 2.9, mud: 0.6, land: 0.9, whoop: 0.98, jump: 1.05, air: 0.9, mass: 1.6, boost: 1.5, boostTime: 1.2 },
     layers: [
       wheels(3.2, 7.8, 3.5, 6.3, 'tyre'),

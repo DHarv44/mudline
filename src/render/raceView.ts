@@ -5,7 +5,15 @@ import { THEMES } from '../content/themes';
 import type { BuiltTrack } from '../game/game';
 import type { Race } from '../sim/race';
 import type { Truck } from '../sim/truck';
+import { MUD, WATER, WHOOPS } from '../content/types';
+import type { Catalog } from '../content/types';
+import { modelFit } from '../content/registry';
 import { Deck, paintDecks } from './bridgeArt';
+import { modelFile, VehicleModel } from './model3d';
+import { Stage3D } from './stage3d';
+
+/** A vehicle's visible movement between frames: wheel angle, body on its springs, and mud picked up. */
+interface Motion { spin: number; heave: number; hv: number; pitch: number; roll: number; mud: number; pvx: number; pvy: number; pz: number }
 import type { Screen } from './screen';
 import { drawVehicle, Style } from './sprites';
 import { TrackGL } from './trackGL';
@@ -30,8 +38,11 @@ export class RaceView {
   private decks: Deck[] = [];
   private night: boolean;
   private dirty = false;
+  private stage: Stage3D | null = null;
+  private models = new Map<number, VehicleModel>();
+  private motion = new Map<number, Motion>();
 
-  constructor(private race: Race, built: BuiltTrack, private style: Style) {
+  constructor(private race: Race, built: BuiltTrack, private style: Style, private catalog?: Catalog) {
     const tr = race.track;
     const theme = THEMES[tr.def.theme] ?? THEMES.stadium;
     this.modern = style === 'modern';
@@ -52,7 +63,16 @@ export class RaceView {
       this.mctx = this.canvas.getContext('2d')!;
       this.mctx.drawImage(built.art, 0, 0);
     }
-    if (this.modern) this.decks = paintDecks(tr);
+    if (this.modern) {
+      this.decks = paintDecks(tr);
+      this.stage = Stage3D.get();
+      // Start any model downloads now, so they are there by the time the lights go out.
+      for (const t of race.trucks) {
+        const m = vehicleById(t.vehicle).model;
+        if (m) modelFile(m.file);
+        this.motion.set(t.slot, { spin: 0, heave: 0, hv: 0, pitch: 0, roll: 0, mud: 0, pvx: 0, pvy: 0, pz: 0 });
+      }
+    }
     this.cx = tr.w / 2;
     this.cy = tr.h / 2;
     this.zoom = VIEW_W / tr.w;
@@ -90,6 +110,72 @@ export class RaceView {
       this.dirty = false;
     }
     if (this.moving) this.aim(1 - Math.exp(-3.5 * dt));
+    if (this.modern && dt > 0) for (const t of this.race.trucks) this.move(t, dt);
+  }
+
+  /**
+   * How a vehicle's body and wheels are moving, worked out from what it is doing: wheels turn with speed,
+   * the body squats and dives with the throttle, leans in corners, bounces on landings and whoops,
+   * and picks up mud. Better suspension is stiffer and settles sooner; a lift leans further.
+   */
+  private move(t: Truck, dt: number): void {
+    const m = this.motion.get(t.slot)!;
+    const tr = this.race.track;
+    const fit = this.catalog ? modelFit(this.catalog, t.look.up) : null;
+    const travel = fit?.travel ?? 0;
+    const fx = Math.cos(t.h);
+    const fy = Math.sin(t.h);
+    const speed = Math.hypot(t.vx, t.vy);
+    const ax = (t.vx - m.pvx) / dt;
+    const ay = (t.vy - m.pvy) / dt;
+    const fwd = ax * fx + ay * fy;
+    const side = -ax * fy + ay * fx;
+    m.spin += ((t.vx * fx + t.vy * fy) / 1.6) * dt;
+    const surf = tr.sampleSurf[Math.round(t.idx) % tr.n];
+    if (m.pz > 0 && t.z <= 0) m.hv -= 2.6 * (1 - 0.45 * travel);
+    if (t.z <= 0) {
+      const rough = surf === WHOOPS ? 26 : 2.2;
+      m.hv += (Math.random() - 0.5) * dt * rough * Math.min(1, speed / 60) * (1 - 0.5 * travel);
+    }
+    m.hv += (-(70 + 70 * travel) * m.heave - (7 + 7 * travel) * m.hv) * dt;
+    m.heave = Math.max(-0.3, Math.min(0.24, m.heave + m.hv * dt));
+    const ease = Math.min(1, dt * 8);
+    const pitch = t.z > 0 ? 0.07 : Math.max(-0.11, Math.min(0.11, fwd * 0.0011));
+    const roll = Math.max(-0.17, Math.min(0.17, side * 0.0014 * (1 + (fit?.lift ?? 0) * 1.6)));
+    m.pitch += (pitch - m.pitch) * ease;
+    m.roll += (roll - m.roll) * ease;
+    if (t.z <= 0) {
+      if (surf === MUD) m.mud += dt * 0.32;
+      else if (surf === WATER) m.mud -= dt * 0.7;
+      else m.mud += dt * 0.004 * Math.min(1, speed / 80);
+    }
+    m.mud = Math.max(0, Math.min(1, m.mud));
+    m.pvx = t.vx;
+    m.pvy = t.vy;
+    m.pz = t.z;
+  }
+
+  /** The 3D models for this race, once every vehicle in it has one loaded; otherwise null and slices are drawn. */
+  private models3d(): VehicleModel[] | null {
+    if (!this.stage || !this.catalog) return null;
+    const out: VehicleModel[] = [];
+    for (const t of this.race.trucks) {
+      let model = this.models.get(t.slot);
+      if (!model) {
+        const def = vehicleById(t.vehicle).model;
+        const src = def ? modelFile(def.file) : null;
+        if (!def || !src) return null;
+        model = new VehicleModel(src, def.scale);
+        model.apply(t.look.paints.map((p) => PAINTS[p % PAINTS.length].rgb), modelFit(this.catalog, t.look.up));
+        this.models.set(t.slot, model);
+      }
+      const m = this.motion.get(t.slot)!;
+      model.root.position.set(t.x, t.z * 1.5, t.y);
+      model.root.rotation.y = -t.h;
+      model.pose(t.steer, m.spin, m.heave, m.pitch, m.roll, m.mud);
+      out.push(model);
+    }
+    return out;
   }
 
   /** Points the camera. One driver is followed closely, easing out with speed; several are all kept in frame. */
@@ -215,9 +301,23 @@ export class RaceView {
 
     // Under the bridges first, then the decks, then whoever is crossing them.
     const order = [...race.trucks].sort((a, b) => a.y - b.y);
-    for (const t of order) if (!t.level) this.vehicle(c, t);
+    const models = this.models3d();
+    const layer = (level: number) => {
+      if (!models) {
+        for (const t of order) if (t.level === level) this.vehicle(c, t);
+        return;
+      }
+      if (!race.trucks.some((t) => t.level === level)) return;
+      race.trucks.forEach((t, i) => (models[i].root.visible = t.level === level));
+      const shot = this.stage!.race(models, s, this.cx, this.cy, this.zoom);
+      c.save();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.drawImage(shot, 0, 0);
+      c.restore();
+    };
+    layer(0);
     for (const d of this.decks) c.drawImage(d.art, d.x, d.y, d.w, d.h);
-    for (const t of order) if (t.level) this.vehicle(c, t);
+    layer(1);
     c.restore();
     c.imageSmoothingEnabled = modern;
   }

@@ -56,6 +56,8 @@ export interface Stats {
   boost: number;
   /** Seconds a nitro shot lasts. */
   boostTime: number;
+  /** Speed kept through water (0..1); 0.72 when a vehicle does not say. */
+  wade?: number;
 }
 
 export type Token = 'body' | 'tyre' | 'tread' | 'chassis' | 'glass' | 'bed' | 'metal' | 'rider' | 'helmet' | 'seat' | 'light';
@@ -100,6 +102,12 @@ export interface VehicleDef {
   klass: string;
   radius: number;
   stats: Stats;
+  /**
+   * A 3D model built in Blender (art/), and how many track pixels one of its metres covers.
+   * Its parts are named to a fixed scheme, so fitted upgrades can show on it. Vehicles without one
+   * are drawn from the slices below.
+   */
+  model?: { file: string; scale: number };
   /** Top view as a stack of flat slices, bottom first. */
   layers: LayerRect[][];
   /** Side view for the garage. */
@@ -121,6 +129,17 @@ export interface PartTier {
   price: number;
   /** Fractional change to each stat at this tier, e.g. accel 0.3 is +30%. */
   mods: Partial<Stats>;
+  /** What the tier does to a 3D model: bolt-on parts to show, ride height added in metres, tyre pattern and size. */
+  show?: string[];
+  lift?: number;
+  tire?: number;
+  wheel?: number;
+}
+
+/** How one vehicle looks: its four paints (body, accent, frame, wheels) and the parts fitted. */
+export interface VehicleLook {
+  paints: number[];
+  up: Upgrades;
 }
 
 export interface PartCategory {

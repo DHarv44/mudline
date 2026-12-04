@@ -34,7 +34,7 @@ export function titleScene(g: Game): Scene {
     race = new Race(built.track, ses.entries(), 2, Date.now() & 0xffff);
     race.count = 0.5;
     view?.dispose(g.screen);
-    view = new RaceView(race, built, ses.style);
+    view = new RaceView(race, built, ses.style, ses.catalog);
   };
   demo();
 

@@ -1,11 +1,13 @@
 import { PAINTS } from '../content/drivers';
-import { classById, statsFor, trackById, vehicleById } from '../content/registry';
+import { classById, modelFit, statsFor, trackById, vehicleById } from '../content/registry';
 import type { Stats } from '../content/types';
 import type { Game, Scene } from '../game/game';
 import { Driver, Session } from '../game/session';
 import { drawBay, drawSide, partLook } from '../render/garageArt';
 import { PLACE } from '../render/hud';
-import { drawPaint, drawRows, drawSchedule, drawStandings, PAINT_COLS, paintBox, rowHeight, WALL, WallRow } from '../ui/garagePanels';
+import { modelFile, VehicleModel } from '../render/model3d';
+import { Stage3D } from '../render/stage3d';
+import { drawPaint, drawRows, drawSchedule, drawStandings, PAINT_COLS, paintBox, rowHeight, WALL, WallRow, zoneBox, ZONES } from '../ui/garagePanels';
 import { dirs, inBox, panel, statBar, UI } from '../ui/kit';
 
 /** What each meter shows and the value that fills it. */
@@ -36,6 +38,10 @@ export function garageScene(g: Game): Scene {
   let view: View = 'board';
   let sel = 0;
   let time = 0;
+  /** Which paint zone the swatches apply to: body, accent, frame, wheels. */
+  let zone = 0;
+  let model: VehicleModel | null = null;
+  const paintOf = (d: Driver, z: number): number => (z === 0 ? d.color : d.zones[z - 1]) % PAINTS.length;
 
   const me = (): Driver | undefined => ses.locals[0];
   /** The round about to be run. Online the server only moves on when the race starts. */
@@ -79,7 +85,7 @@ export function garageScene(g: Game): Scene {
       else if (a === 'new') {
         Session.clearSave();
         g.go('season', ses.series.mode);
-      } else open(a, a === 'paint' ? d.color : 0);
+      } else open(a, a === 'paint' ? ZONES.length + paintOf(d, zone) : 0);
     } else if (view === 'parts') {
       const id = partIds[sel];
       if (id === 'back') open('board', actions.indexOf('parts'));
@@ -91,10 +97,18 @@ export function garageScene(g: Game): Scene {
         ses.save();
       }
     } else if (view === 'paint') {
-      ses.paint(d, sel);
-      ses.save();
-      g.sfx.play('buy');
-      open('board', actions.indexOf('paint'));
+      if (sel < ZONES.length) {
+        // A zone tab: choose which part of the vehicle the swatches paint.
+        zone = sel;
+        sel = ZONES.length + paintOf(d, zone);
+        g.sfx.play('ok');
+      } else {
+        const p = sel - ZONES.length;
+        if (zone === 0) ses.paint(d, p);
+        else d.zones[zone - 1] = p;
+        ses.save();
+        g.sfx.play('buy');
+      }
     } else {
       open('board', actions.indexOf(view));
     }
@@ -118,15 +132,23 @@ export function garageScene(g: Game): Scene {
       const m = g.screen.mouse;
       let clicked = false;
       if (view === 'paint') {
-        sel = (sel + dx + dy * PAINT_COLS + PAINTS.length) % PAINTS.length;
+        const Z = ZONES.length;
+        if (sel < Z) {
+          sel = Math.max(0, Math.min(Z - 1, sel + dx));
+          if (dy > 0) sel = Z + Math.min(PAINT_COLS - 1, sel);
+        } else {
+          const i = sel - Z;
+          if (dy < 0 && i < PAINT_COLS) sel = Math.min(Z - 1, i);
+          else sel = Z + ((i + dx + dy * PAINT_COLS + PAINTS.length) % PAINTS.length);
+        }
         if (m.moved || m.click) {
-          PAINTS.forEach((_, i) => {
-            const b = paintBox(i);
-            if (inBox(g, b.x, b.y, b.w, b.h)) {
-              sel = i;
-              clicked = m.click;
-            }
-          });
+          const hit = (b: { x: number; y: number; w: number; h: number }, i: number) => {
+            if (!inBox(g, b.x, b.y, b.w, b.h)) return;
+            sel = i;
+            clicked = m.click;
+          };
+          ZONES.forEach((_, i) => hit(zoneBox(i), i));
+          PAINTS.forEach((_, i) => hit(paintBox(i), Z + i));
         }
       } else if (view === 'board' || view === 'parts') {
         const n = view === 'board' ? actions.length : partIds.length;
@@ -155,9 +177,27 @@ export function garageScene(g: Game): Scene {
         return;
       }
       const v = vehicleById(d.vehicle);
-      // The paint under the cursor is previewed on the vehicle before it is chosen.
-      const paint = PAINTS[view === 'paint' ? sel : d.color];
-      drawSide(s, v, paint.rgb, partLook(ses.catalog, d.up), d.nitro);
+      // The paint or part under the cursor is previewed on the vehicle before it is chosen.
+      const paints = [d.color, ...d.zones];
+      if (view === 'paint' && sel >= ZONES.length) paints[zone] = sel - ZONES.length;
+      const paint = PAINTS[paints[0]];
+      const hover = view === 'parts' ? partIds[sel] : '';
+      const preview = hover && hover !== 'nitro' && hover !== 'back' && ses.price(d, hover) >= 0
+        ? { ...d.up, [hover]: (d.up[hover] ?? 0) + 1 }
+        : d.up;
+      const src = v.model ? modelFile(v.model.file) : null;
+      const stage = src ? Stage3D.get() : null;
+      if (src && stage) {
+        // A real model turns slowly on the lift, wearing its parts.
+        model ??= new VehicleModel(src, 1);
+        model.apply(paints.map((p) => PAINTS[p % PAINTS.length].rgb), modelFit(ses.catalog, preview));
+        model.pose(Math.sin(time * 0.6) * 0.5, time * 0.8, 0, 0, 0, 0);
+        const w = Math.round(250 * s.scale);
+        const h = Math.round(166 * s.scale);
+        s.ctx.drawImage(stage.garage(model, w, h, time * 0.45), 16, 44, 250, 166);
+      } else {
+        drawSide(s, v, paint.rgb, partLook(ses.catalog, preview), d.nitro);
+      }
 
       // The name hangs as a shop sign in front of the lamp cable.
       const signW = Math.max(v.name.length * 16, 190) + 12;
@@ -183,7 +223,7 @@ export function garageScene(g: Game): Scene {
       s.text(`$${d.money}`, 466, 14, UI.gold, { align: 'right', size: 16 });
       if (view === 'board') drawRows(g, boardRows(d), sel);
       else if (view === 'parts') drawRows(g, partRows(d), sel);
-      else if (view === 'paint') drawPaint(g, sel, d.color);
+      else if (view === 'paint') drawPaint(g, sel, zone, paintOf(d, zone));
       else if (view === 'schedule') drawSchedule(g, d.slot, nextRound());
       else drawStandings(g, d);
     },

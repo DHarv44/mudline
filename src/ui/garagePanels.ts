@@ -22,7 +22,14 @@ export function drawRows(g: Game, rows: WallRow[], sel: number): void {
   rows.forEach((r, i) => {
     const y = WALL.y + i * h;
     const on = sel === i;
-    if (on) s.rect(WALL.x, y, WALL.w, h - 2, '#3a3650');
+    if (on) s.box(WALL.x, y, WALL.w, h - 2, '#3a3650', 3);
+    if (h < 24) {
+      // A long list goes to one line a row: name and level on the left, what is next on the right.
+      const ink = r.ink ?? (on ? UI.gold : UI.text);
+      s.text(r.right ? `${r.label} ${r.right}` : r.label, WALL.x + 5, y + h / 2 - 5, ink);
+      if (r.sub) s.text(r.sub, WALL.x + WALL.w - 4, y + h / 2 - 3, r.bad ? UI.bad : UI.dim, { align: 'right', shadow: false, size: 6 });
+      return;
+    }
     const one = !r.sub;
     s.text(r.label, WALL.x + 5, y + (one ? h / 2 - 5 : 3), r.ink ?? (on ? UI.gold : UI.text));
     if (r.right) s.text(r.right, WALL.x + WALL.w - 4, y + 3, UI.cool, { align: 'right' });
@@ -31,19 +38,28 @@ export function drawRows(g: Game, rows: WallRow[], sel: number): void {
 }
 
 export const PAINT_COLS = 5;
+export const ZONES = ['BODY', 'ACCENT', 'FRAME', 'WHEELS'];
+export const zoneBox = (i: number) => ({ x: WALL.x + 2 + i * 46, y: WALL.y + 18, w: 43, h: 16 });
 export const paintBox = (i: number) => ({
   x: WALL.x + 6 + (i % PAINT_COLS) * 35,
-  y: WALL.y + 26 + Math.floor(i / PAINT_COLS) * 40,
+  y: WALL.y + 48 + Math.floor(i / PAINT_COLS) * 40,
   w: 30, h: 30,
 });
 
-export function drawPaint(g: Game, sel: number, current: number): void {
+/** `sel` runs over the four zone tabs, then the swatches. `current` is the paint the chosen zone wears now. */
+export function drawPaint(g: Game, sel: number, zone: number, current: number): void {
   const s = g.screen;
   s.text('PAINT', WALL.x + 5, WALL.y + 4, UI.dim, { shadow: false });
-  s.text(PAINTS[sel].name, WALL.x + WALL.w - 4, WALL.y + 4, UI.gold, { align: 'right' });
+  if (sel >= ZONES.length) s.text(PAINTS[sel - ZONES.length].name, WALL.x + WALL.w - 4, WALL.y + 4, UI.gold, { align: 'right' });
+  ZONES.forEach((name, i) => {
+    const b = zoneBox(i);
+    s.box(b.x, b.y, b.w, b.h, i === zone ? '#4a4668' : '#1c1a28', 3);
+    if (i === sel) s.box(b.x, b.y + b.h - 2, b.w, 2, UI.gold, 1);
+    s.text(name, b.x + b.w / 2, b.y + 5, i === zone ? '#fff' : UI.dim, { align: 'center', size: 6, shadow: false });
+  });
   PAINTS.forEach((p, i) => {
     const b = paintBox(i);
-    if (i === sel) s.rect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, UI.gold);
+    if (i + ZONES.length === sel) s.rect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, UI.gold);
     s.rect(b.x - 1, b.y - 1, b.w + 2, b.h + 2, '#0c0b12');
     s.rect(b.x, b.y, b.w, b.h, p.css);
     s.rect(b.x, b.y, b.w, 6, 'rgba(255,255,255,0.25)');

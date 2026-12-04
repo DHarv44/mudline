@@ -1,5 +1,5 @@
 import { seriesById } from '../content/registry';
-import { REMOTE } from '../game/session';
+import { DEFAULT_ZONES, REMOTE } from '../game/session';
 import type { Game } from '../game/game';
 import type { ClientMsg, DriverInfo, RaceMsg, RoomMsg, ServerMsg, SnapMsg } from './protocol';
 
@@ -133,7 +133,7 @@ export class NetClient {
       ses.klass = this.room.klass;
     }
     ses.drivers = drivers.map((d) => ({
-      slot: d.slot, name: d.name, vehicle: d.vehicle, color: d.color, money: d.money, points: d.points, up: d.up, nitro: d.nitro,
+      slot: d.slot, name: d.name, vehicle: d.vehicle, color: d.color, zones: [...DEFAULT_ZONES], money: d.money, points: d.points, up: d.up, nitro: d.nitro,
       device: d.client === null ? null : d.client === you ? 0 : REMOTE,
     }));
     this.ready = drivers.find((d) => d.client === you)?.ready ?? false;

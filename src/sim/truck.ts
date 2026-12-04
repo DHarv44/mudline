@@ -1,4 +1,4 @@
-import { DIRT, JUMP, MUD, SAND, Stats, WATER, WHOOPS } from '../content/types';
+import { DIRT, JUMP, MUD, SAND, Stats, VehicleLook, WATER, WHOOPS } from '../content/types';
 import { localNearest, nearAt, Nearest, sdAt, surfAt } from '../track/build';
 
 const NEAR: Nearest = { j: 0, d: 0, nx: 0, ny: 0 };
@@ -16,6 +16,7 @@ export interface Truck {
   vehicle: string;
   /** Paint index, for drawing. */
   color: number;
+  look: VehicleLook;
   radius: number;
   stats: Stats;
   x: number; y: number; z: number; vz: number;
@@ -78,7 +79,7 @@ export function stepTruck(t: Truck, c: Controls, race: Race, dt: number): void {
     maxV *= st.mud;
     grip *= 0.45;
   } else if (surf === WATER) {
-    maxV *= 0.72;
+    maxV *= st.wade ?? 0.72;
     grip *= 0.7;
   } else if (surf === SAND) {
     maxV *= 0.55 + 0.45 * st.mud;

@@ -25,7 +25,7 @@ export function netRaceScene(g: Game, msg: RaceMsg): Scene {
   const race = new Race(built.track, entries, msg.laps, msg.seed);
   race.mirror = true;
   const mirror = new Mirror(race, mySlot);
-  const view = new RaceView(race, built, ses.style);
+  const view = new RaceView(race, built, ses.style, ses.catalog);
   const pause = new ListMenu(['RESUME', 'LEAVE ROOM']);
   const pad: Controls = { steer: 0, gas: 0, brake: 0, nitro: false };
   let menuOpen = false;
